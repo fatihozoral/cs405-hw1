@@ -148,6 +148,19 @@ export function createScene({ gpu, renderer, painting, panel }) {
   pa.note('Applies to the gold box; off → S·R·T.');
   const readout = pa.text('');
 
+  const teal = objects[2];
+  pa.note('Teal box:');
+  const sliders = [
+    pa.slider('x', teal.t, 0, -2, 2, 0.01),
+    pa.slider('y', teal.t, 1, -1.5, 1.5, 0.01),
+    pa.slider('z', teal.t, 2, -1, 2, 0.01),
+    pa.slider('angle x', teal, 'rx', -Math.PI, Math.PI, 0.01),
+    pa.slider('angle y', teal, 'ry', -Math.PI, Math.PI, 0.01),
+    pa.slider('scale x', teal.s, 0, 0.05, 1, 0.01),
+    pa.slider('scale y', teal.s, 1, 0.05, 1, 0.01),
+    pa.slider('scale z', teal.s, 2, 0.05, 1, 0.01),
+  ];
+
   const pb = panel.folder('Part B');
   const tree = [];
   root.traverse((n, depth) => tree.push(`${'  '.repeat(depth)}${n.name}`));
@@ -198,14 +211,15 @@ export function createScene({ gpu, renderer, painting, panel }) {
     reset() {
       objects.forEach((o, i) => {
         const b = BOXES[i];
-        o.t = [...b.t];
-        o.s = [...b.s];
+        o.t.splice(0, 3, ...b.t); // in place: the teal sliders hold these arrays
+        o.s.splice(0, 3, ...b.s);
         o.rx = b.rx;
         o.ry = b.ry;
       });
       armTime = 0;
       state.trs = true;
       trsToggle.update();
+      for (const s of sliders) s.update();
     },
   };
 }

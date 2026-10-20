@@ -22,37 +22,99 @@ import { todo } from './todo.js';
 /* ------------------------------------------------------------- Part A ---- */
 
 /** The 4×4 identity. */
-export function identity() { return todo('mat4.identity'); }
+export function identity() {
+  const out = new Float32Array(16);
+  out[0] = 1; out[5] = 1; out[10] = 1; out[15] = 1;
+  return out;
+}
 
 /** A · B (apply B first, then A). Must not modify a or b. */
-export function multiply(a, b) { return todo('mat4.multiply'); }
+export function multiply(a, b) {
+  const out = new Float32Array(16);
+  for (let c = 0; c < 4; c++) {
+    for (let r = 0; r < 4; r++) {
+      let sum = 0;
+      for (let k = 0; k < 4; k++) sum += a[k * 4 + r] * b[c * 4 + k];
+      out[c * 4 + r] = sum;
+    }
+  }
+  return out;
+}
 
 /** Translation by (tx, ty, tz). */
-export function translate(tx, ty, tz) { return todo('mat4.translate'); }
+export function translate(tx, ty, tz) {
+  const out = identity();
+  out[12] = tx; out[13] = ty; out[14] = tz;
+  return out;
+}
 
 /** Rotation by `rad` about the x axis. */
-export function rotateX(rad) { return todo('mat4.rotateX'); }
+export function rotateX(rad) {
+  const c = Math.cos(rad), s = Math.sin(rad);
+  const out = identity();
+  out[5] = c; out[6] = s;
+  out[9] = -s; out[10] = c;
+  return out;
+}
 
 /** Rotation by `rad` about the y axis. */
-export function rotateY(rad) { return todo('mat4.rotateY'); }
+export function rotateY(rad) {
+  const c = Math.cos(rad), s = Math.sin(rad);
+  const out = identity();
+  out[0] = c; out[2] = -s;
+  out[8] = s; out[10] = c;
+  return out;
+}
 
 /** Rotation by `rad` about the z axis. */
-export function rotateZ(rad) { return todo('mat4.rotateZ'); }
+export function rotateZ(rad) {
+  const c = Math.cos(rad), s = Math.sin(rad);
+  const out = identity();
+  out[0] = c; out[1] = s;
+  out[4] = -s; out[5] = c;
+  return out;
+}
 
 /** Non-uniform scale by (sx, sy, sz). */
-export function scale(sx, sy, sz) { return todo('mat4.scale'); }
+export function scale(sx, sy, sz) {
+  const out = new Float32Array(16);
+  out[0] = sx; out[5] = sy; out[10] = sz; out[15] = 1;
+  return out;
+}
 
 /** Mᵀ */
-export function transpose(m) { return todo('mat4.transpose'); }
+export function transpose(m) {
+  const out = new Float32Array(16);
+  for (let c = 0; c < 4; c++) {
+    for (let r = 0; r < 4; r++) out[c * 4 + r] = m[r * 4 + c];
+  }
+  return out;
+}
 
 /**
  * Inverse of a RIGID transform M = T·R (rotation + translation only, no scale).
  * Do not write a general 4×4 inverse: use the structure (Week 3).
  */
-export function invertRigid(m) { return todo('mat4.invertRigid'); }
+export function invertRigid(m) {
+  const out = new Float32Array(16);
+  for (let c = 0; c < 3; c++) {
+    for (let r = 0; r < 3; r++) out[c * 4 + r] = m[r * 4 + c];
+  }
+  for (let r = 0; r < 3; r++) {
+    out[12 + r] = -(m[r * 4] * m[12] + m[r * 4 + 1] * m[13] + m[r * 4 + 2] * m[14]);
+  }
+  out[15] = 1;
+  return out;
+}
 
 /** M · v for a 4-component v = [x, y, z, w]; returns [x', y', z', w']. */
-export function transformVec4(m, v) { return todo('mat4.transformVec4'); }
+export function transformVec4(m, v) {
+  const out = [0, 0, 0, 0];
+  for (let r = 0; r < 4; r++) {
+    out[r] = m[r] * v[0] + m[4 + r] * v[1] + m[8 + r] * v[2] + m[12 + r] * v[3];
+  }
+  return out;
+}
 
 /* ------------------------------------------------------------- Part C ---- */
 

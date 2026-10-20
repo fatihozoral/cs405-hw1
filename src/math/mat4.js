@@ -17,7 +17,7 @@
  *
  * No maths libraries (no gl-matrix, no Three.js). Tests: tests/mat4.test.js
  */
-import { todo } from './todo.js';
+import { sub, dot, cross, length, normalize } from './vec3.js';
 
 /* ------------------------------------------------------------- Part A ---- */
 
@@ -124,21 +124,57 @@ export function transformVec4(m, v) {
  * Must stay finite when `up` is parallel to the view direction — handle it.
  * eye, target, up: [x, y, z]
  */
-export function lookAt(eye, target, up) { return todo('mat4.lookAt'); }
+export function lookAt(eye, target, up) {
+  const f = normalize(sub(target, eye));
+  let s = cross(f, normalize(up));
+  if (length(s) < 1e-4) {
+    const helper = Math.abs(f[1]) < 0.999 ? [0, 1, 0] : [0, 0, 1];
+    s = cross(f, helper);
+  }
+  s = normalize(s);
+  const u = cross(s, f);
+
+  const out = new Float32Array(16);
+  out[0] = s[0]; out[4] = s[1]; out[8] = s[2];
+  out[1] = u[0]; out[5] = u[1]; out[9] = u[2];
+  out[2] = -f[0]; out[6] = -f[1]; out[10] = -f[2];
+  out[12] = -dot(s, eye);
+  out[13] = -dot(u, eye);
+  out[14] = dot(f, eye);
+  out[15] = 1;
+  return out;
+}
 
 /**
  * Perspective projection for WebGPU (depth z ∈ [0, 1]).
  * fovY: vertical field of view in radians; aspect = width / height;
  * near, far: positive distances along −z.
  */
-export function perspective(fovY, aspect, near, far) { return todo('mat4.perspective'); }
+export function perspective(fovY, aspect, near, far) {
+  const f = 1 / Math.tan(fovY / 2);
+  const out = new Float32Array(16);
+  out[0] = f / aspect;
+  out[5] = f;
+  out[10] = far / (near - far);
+  out[11] = -1;
+  out[14] = (near * far) / (near - far);
+  return out;
+}
 
 /**
  * Orthographic projection for WebGPU (depth z ∈ [0, 1]) of the box
  * x ∈ [left, right], y ∈ [bottom, top], z ∈ [−near, −far] in view space.
  */
 export function orthographic(left, right, bottom, top, near, far) {
-  return todo('mat4.orthographic');
+  const out = new Float32Array(16);
+  out[0] = 2 / (right - left);
+  out[5] = 2 / (top - bottom);
+  out[10] = 1 / (near - far);
+  out[12] = -(right + left) / (right - left);
+  out[13] = -(top + bottom) / (top - bottom);
+  out[14] = near / (near - far);
+  out[15] = 1;
+  return out;
 }
 
 /* ------------------------------------------------- provided (not graded) - */

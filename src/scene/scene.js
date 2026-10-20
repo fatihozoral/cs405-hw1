@@ -25,13 +25,15 @@
  * counter in the panel is correct (Part E).
  */
 import meshWGSL from '../render/shaders/mesh.wgsl?raw';
+import linesWGSL from '../render/shaders/lines.wgsl?raw';
 import { createShader, fragmentConstants } from '../render/shader.js';
 import { DEPTH_FORMAT } from '../render/renderer.js';
-import { cube } from './geometry.js';
+import { cube, axes } from './geometry.js';
 import { SceneNode } from './node.js';
 import * as mat4 from '../math/mat4.js';
 
 const CUBE_VERTICES = 36;
+const AXES_VERTICES = 6;
 
 /** Starting placement of the Part A boxes: translation, rotation (rad), scale, LINEAR colour. */
 const BOXES = [
@@ -90,6 +92,52 @@ export function createScene({ gpu, renderer, painting, panel }) {
     depthStencil: { format: DEPTH_FORMAT, depthWriteEnabled: true, depthCompare: 'less' },
   });
 
+  /* ---------------- debug axes: line pipeline ---------------- */
+  const axesData = axes(0.25);
+  const axesVertices = device.createBuffer({
+    label: 'axes',
+    size: axesData.byteLength,
+    usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST,
+  });
+  device.queue.writeBuffer(axesVertices, 0, axesData);
+
+  const linesModule = createShader(device, linesWGSL, 'lines');
+  const linesPipeline = device.createRenderPipeline({
+    label: 'lines',
+    layout: 'auto',
+    vertex: {
+      module: linesModule, entryPoint: 'vs',
+      buffers: [{
+        arrayStride: 6 * 4,
+        attributes: [
+          { shaderLocation: 0, offset: 0, format: 'float32x3' }, // position
+          { shaderLocation: 1, offset: 3 * 4, format: 'float32x3' }, // colour
+        ],
+      }],
+    },
+    fragment: {
+      module: linesModule, entryPoint: 'fs',
+      targets: [{ format: gpu.viewFormat }],
+      constants: fragmentConstants(gpu),
+    },
+    primitive: { topology: 'line-list' },
+    depthStencil: { format: DEPTH_FORMAT, depthWriteEnabled: true, depthCompare: 'less' },
+  });
+
+  /** Own uniform buffer + bind group for one node's axes. */
+  const axesDrawable = (label) => {
+    const uniforms = device.createBuffer({
+      label: `${label} axes uniforms`,
+      size: 64, // one mat4x4f
+      usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+    });
+    const bindGroup = device.createBindGroup({
+      layout: linesPipeline.getBindGroupLayout(0),
+      entries: [{ binding: 0, resource: { buffer: uniforms } }],
+    });
+    return { uniforms, bindGroup };
+  };
+
   /** Own uniform buffer + bind group for one drawn node. */
   const drawable = (label, color) => {
     const uniforms = device.createBuffer({
@@ -129,6 +177,8 @@ export function createScene({ gpu, renderer, painting, panel }) {
   const hand = arm.addChild(new SceneNode('hand'));
   hand.data.mesh = drawable('hand', [0.75, 0.2, 0.4]);
   hand.data.shape = shape([0, HAND_LEN / 2, 0], [0.06, HAND_LEN, 0.06]);
+
+  root.traverse((n) => { n.data.axes = axesDrawable(n.name); });
 
   let armTime = 0;
 
@@ -205,6 +255,17 @@ export function createScene({ gpu, renderer, painting, panel }) {
         pass.setBindGroup(0, mesh.bindGroup);
         pass.draw(CUBE_VERTICES);
         renderer.countDraw(CUBE_VERTICES);
+      });
+
+      if (!state.debugAxes) return;
+      pass.setPipeline(linesPipeline);
+      pass.setVertexBuffer(0, axesVertices);
+      root.traverse((node) => {
+        const ax = node.data.axes;
+        device.queue.writeBuffer(ax.uniforms, 0, mat4.multiply(viewProj, node.world));
+        pass.setBindGroup(0, ax.bindGroup);
+        pass.draw(AXES_VERTICES);
+        renderer.countDraw(AXES_VERTICES);
       });
     },
 

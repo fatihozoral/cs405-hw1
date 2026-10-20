@@ -28,16 +28,23 @@ import meshWGSL from '../render/shaders/mesh.wgsl?raw';
 import { createShader, fragmentConstants } from '../render/shader.js';
 import { DEPTH_FORMAT } from '../render/renderer.js';
 import { cube } from './geometry.js';
+import { SceneNode } from './node.js';
 import * as mat4 from '../math/mat4.js';
 
 const CUBE_VERTICES = 36;
 
 /** Starting placement of the Part A boxes: translation, rotation (rad), scale, LINEAR colour. */
 const BOXES = [
-  { t: [-0.9, -0.35, 0.6], rx: 0.3, ry: 0, s: [0.5, 0.25, 0.25], color: [0.85, 0.55, 0.1], spin: 0.6 },
-  { t: [0.85, -0.5, 0.5], rx: 0.4, ry: 0.6, s: [0.35, 0.35, 0.35], color: [0.7, 0.08, 0.06], spin: 0 },
-  { t: [0.15, 0.45, 0.8], rx: 0.5, ry: -0.7, s: [0.2, 0.2, 0.2], color: [0.04, 0.4, 0.36], spin: 0 },
+  { name: 'gold box', t: [-0.9, -0.35, 0.6], rx: 0.3, ry: 0, s: [0.5, 0.25, 0.25], color: [0.85, 0.55, 0.1], spin: 0.6 },
+  { name: 'red box', t: [0.85, -0.5, 0.5], rx: 0.4, ry: 0.6, s: [0.35, 0.35, 0.35], color: [0.7, 0.08, 0.06], spin: 0 },
+  { name: 'teal box', t: [0.15, 0.45, 0.8], rx: 0.5, ry: -0.7, s: [0.2, 0.2, 0.2], color: [0.04, 0.4, 0.36], spin: 0 },
 ];
+
+/** Part B arm: base position and the lengths that place each child at its parent's joint. */
+const BASE_POS = [0.1, -0.7, 0.4];
+const BASE_H = 0.06;
+const ARM_LEN = 0.5;
+const HAND_LEN = 0.3;
 
 export function createScene({ gpu, renderer, painting, panel }) {
   const { device } = gpu;
@@ -83,9 +90,10 @@ export function createScene({ gpu, renderer, painting, panel }) {
     depthStencil: { format: DEPTH_FORMAT, depthWriteEnabled: true, depthCompare: 'less' },
   });
 
-  const objects = BOXES.map((b, i) => {
+  /** Own uniform buffer + bind group for one drawn node. */
+  const drawable = (label, color) => {
     const uniforms = device.createBuffer({
-      label: `box ${i} uniforms`,
+      label: `${label} uniforms`,
       size: 144, // mvp + model (2 × mat4x4f) + colour (vec4f)
       usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
     });
@@ -94,9 +102,35 @@ export function createScene({ gpu, renderer, painting, panel }) {
       entries: [{ binding: 0, resource: { buffer: uniforms } }],
     });
     const data = new Float32Array(36);
-    data.set([...b.color, 1], 32);
-    return { ...b, t: [...b.t], s: [...b.s], model: mat4.identity(), uniforms, bindGroup, data };
+    data.set([...color, 1], 32);
+    return { uniforms, bindGroup, data };
+  };
+
+  /** Draw-only box size, offset so the box starts at the node's joint. Not inherited by children. */
+  const shape = (offset, size) => mat4.multiply(mat4.translate(...offset), mat4.scale(...size));
+
+  /* ---------------- Part B: scene graph ---------------- */
+  const root = new SceneNode('root');
+
+  const objects = BOXES.map((b) => {
+    const node = root.addChild(new SceneNode(b.name));
+    node.data.mesh = drawable(b.name, b.color);
+    return { ...b, t: [...b.t], s: [...b.s], node };
   });
+
+  const base = root.addChild(new SceneNode('arm base'));
+  base.data.mesh = drawable('arm base', [0.3, 0.3, 0.32]);
+  base.data.shape = shape([0, BASE_H / 2, 0], [0.4, BASE_H, 0.4]);
+
+  const arm = base.addChild(new SceneNode('arm'));
+  arm.data.mesh = drawable('arm', [0.1, 0.2, 0.6]);
+  arm.data.shape = shape([0, ARM_LEN / 2, 0], [0.08, ARM_LEN, 0.08]);
+
+  const hand = arm.addChild(new SceneNode('hand'));
+  hand.data.mesh = drawable('hand', [0.75, 0.2, 0.4]);
+  hand.data.shape = shape([0, HAND_LEN / 2, 0], [0.06, HAND_LEN, 0.06]);
+
+  let armTime = 0;
 
   /** The box whose build order the Part A toggle switches. */
   const shown = objects[0];
@@ -114,16 +148,29 @@ export function createScene({ gpu, renderer, painting, panel }) {
   pa.note('Applies to the gold box; off → S·R·T.');
   const readout = pa.text('');
 
+  const pb = panel.folder('Part B');
+  const tree = [];
+  root.traverse((n, depth) => tree.push(`${'  '.repeat(depth)}${n.name}`));
+  pb.text(tree.join('\n'));
+
   return {
     state,
 
     update(dt, time) {
-      // TODO: animate nodes, then root.updateWorld()
       for (const o of objects) {
         o.ry += o.spin * dt;
         const p = parts(o);
-        o.model = o === shown && !state.trs ? srtOf(p) : trsOf(p);
+        o.node.local = o === shown && !state.trs ? srtOf(p) : trsOf(p);
       }
+
+      armTime += dt;
+      const t = armTime;
+      base.local = mat4.multiply(mat4.translate(...BASE_POS), mat4.rotateY(0.6 * Math.sin(0.5 * t)));
+      arm.local = mat4.multiply(mat4.translate(0, BASE_H, 0), mat4.rotateZ(0.5 * Math.sin(1.1 * t)));
+      hand.local = mat4.multiply(mat4.translate(0, ARM_LEN, 0), mat4.rotateZ(0.9 * Math.sin(1.7 * t + 0.5)));
+
+      root.updateWorld();
+
       const p = parts(shown);
       readout.set(
         `T·R·S${state.trs ? '  (active)' : ''}\n${mat4.format(trsOf(p))}\n\n` +
@@ -135,14 +182,17 @@ export function createScene({ gpu, renderer, painting, panel }) {
     draw(pass, viewProj) {
       pass.setPipeline(pipeline);
       pass.setVertexBuffer(0, vertices);
-      for (const o of objects) {
-        o.data.set(mat4.multiply(viewProj, o.model), 0);
-        o.data.set(o.model, 16);
-        device.queue.writeBuffer(o.uniforms, 0, o.data);
-        pass.setBindGroup(0, o.bindGroup);
+      root.traverse((node) => {
+        const mesh = node.data.mesh;
+        if (!mesh) return;
+        const model = node.data.shape ? mat4.multiply(node.world, node.data.shape) : node.world;
+        mesh.data.set(mat4.multiply(viewProj, model), 0);
+        mesh.data.set(model, 16);
+        device.queue.writeBuffer(mesh.uniforms, 0, mesh.data);
+        pass.setBindGroup(0, mesh.bindGroup);
         pass.draw(CUBE_VERTICES);
         renderer.countDraw(CUBE_VERTICES);
-      }
+      });
     },
 
     reset() {
@@ -153,6 +203,7 @@ export function createScene({ gpu, renderer, painting, panel }) {
         o.rx = b.rx;
         o.ry = b.ry;
       });
+      armTime = 0;
       state.trs = true;
       trsToggle.update();
     },

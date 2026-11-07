@@ -18,9 +18,22 @@ export function createCamera() {
     up: [0, 1, 0],
     fovY: Math.PI / 4, // radians
     near: 0.1,
-    far: 100,
+    far: 10,
     projection: 'perspective', // or 'orthographic'
     orthoHeight: 2.2, // world units visible vertically in orthographic mode
+  };
+}
+
+/** Fixed camera that looks at the scene (and the main camera's frustum) from the side. */
+export function createInspectionCamera() {
+  return {
+    eye: [3.5, 2.5, 5],
+    target: [0, 0, 0.5],
+    up: [0, 1, 0],
+    fovY: 50 * Math.PI / 180,
+    near: 0.1,
+    far: 100,
+    projection: 'perspective',
   };
 }
 

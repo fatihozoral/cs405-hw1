@@ -71,6 +71,9 @@ export function createCurveLayer(gpu, painting) {
 
   const toWorld = ([u, v]) => [(2 * u - 1) * painting.aspect, 1 - 2 * v, Z_OFFSET];
 
+  /** The Bézier as its segments [P3i, P3i+1, P3i+2, P3i+3]. */
+  const segments = () => [0, ...JOINTS].map((s) => bezier.slice(s, s + 4));
+
   /** Control points currently drawn (so they can be picked): { curve, index, world }. */
   function visiblePoints(show) {
     const out = [];
@@ -246,6 +249,8 @@ export function createCurveLayer(gpu, painting) {
     reset,
     visiblePoints,
     movePoint,
+    segments,
+    toWorld,
 
     /**
      * @param {GPURenderPassEncoder} pass

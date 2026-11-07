@@ -31,6 +31,7 @@ import { DEPTH_FORMAT } from '../render/renderer.js';
 import { cube, axes } from './geometry.js';
 import { SceneNode } from './node.js';
 import { createCurveLayer } from './curveLayer.js';
+import { evalPiecewise, cubicBezierTangent } from '../math/curves.js';
 import * as mat4 from '../math/mat4.js';
 
 const CUBE_VERTICES = 36;
@@ -49,12 +50,17 @@ const BASE_H = 0.06;
 const ARM_LEN = 0.5;
 const HAND_LEN = 0.3;
 
+/** Part D curve rider: box size and height in front of the painting. */
+const RIDER_SIZE = [0.14, 0.05, 0.05];
+const RIDER_Z = 0.05;
+
 export function createScene({ gpu, renderer, painting, panel }) {
   const { device } = gpu;
   const state = {
     debugAxes: false,
     trs: true,
     curves: { bezier: true, polygon: true, catmull: true, casteljau: true, segment: 0, t: 0.5 },
+    rider: { animate: true, speed: 0.1 },
   };
 
   // Example of wiring a control. Add a folder per part as you go.
@@ -180,6 +186,11 @@ export function createScene({ gpu, renderer, painting, panel }) {
   hand.data.mesh = drawable('hand', [0.75, 0.2, 0.4]);
   hand.data.shape = shape([0, HAND_LEN / 2, 0], [0.06, HAND_LEN, 0.06]);
 
+  // Part D: rides the Bézier curve, long axis (local +x) along the tangent.
+  const rider = root.addChild(new SceneNode('curve rider'));
+  rider.data.mesh = drawable('curve rider', [0.9, 0.9, 0.8]);
+  rider.data.shape = mat4.scale(...RIDER_SIZE);
+
   root.traverse((n) => { n.data.axes = axesDrawable(n.name); });
 
   let armTime = 0;
@@ -230,6 +241,23 @@ export function createScene({ gpu, renderer, painting, panel }) {
     pd.slider('segment', state.curves, 'segment', 0, 2, 1),
     pd.slider('t', state.curves, 't', 0, 1, 0.01),
   ];
+  const riderControls = [
+    pd.toggle('animate along curve', state.rider, 'animate'),
+    pd.slider('speed', state.rider, 'speed', 0.02, 0.5, 0.01),
+  ];
+  let riderU = 0; // global curve parameter u ∈ [0, 1)
+
+  /** Place the rider at u on the Bézier, turned so local +x follows the tangent. */
+  function placeRider(u) {
+    const segs = curves.segments();
+    const s = u * segs.length;
+    const i = Math.min(Math.floor(s), segs.length - 1);
+    const [du, dv] = cubicBezierTangent(...segs[i], s - i);
+    // (u, v) → world: x = (2u − 1)·a, y = 1 − 2v, so a tangent scales by (2a, −2)
+    const angle = Math.atan2(-2 * dv, 2 * painting.aspect * du);
+    const [x, y] = curves.toWorld(evalPiecewise(segs, u));
+    rider.local = mat4.multiply(mat4.translate(x, y, RIDER_Z), mat4.rotateZ(angle));
+  }
 
   return {
     state,
@@ -247,6 +275,12 @@ export function createScene({ gpu, renderer, painting, panel }) {
       base.local = mat4.multiply(mat4.translate(...BASE_POS), mat4.rotateY(0.6 * Math.sin(0.5 * t)));
       arm.local = mat4.multiply(mat4.translate(0, BASE_H, 0), mat4.rotateZ(0.5 * Math.sin(1.1 * t)));
       hand.local = mat4.multiply(mat4.translate(0, ARM_LEN, 0), mat4.rotateZ(0.9 * Math.sin(1.7 * t + 0.5)));
+
+      if (state.rider.animate) {
+        riderU += state.rider.speed * dt;
+        if (riderU >= 1) riderU -= 1;
+      }
+      placeRider(riderU);
 
       root.updateWorld();
 
@@ -302,6 +336,9 @@ export function createScene({ gpu, renderer, painting, panel }) {
       curves.reset();
       Object.assign(state.curves, { bezier: true, polygon: true, catmull: true, casteljau: true, segment: 0, t: 0.5 });
       for (const c of curveToggles) c.update();
+      riderU = 0;
+      Object.assign(state.rider, { animate: true, speed: 0.1 });
+      for (const c of riderControls) c.update();
     },
   };
 }

@@ -18,11 +18,19 @@
  * The painting quad spans x ∈ [−a, a], y ∈ [−1, 1] at z = 0 (a = image
  * width / height), so  u = (x + a) / (2a)  and  v = (1 − y) / 2.
  */
-import { todo } from '../math/todo.js';
+const round4 = (x) => Math.round(x * 1e4) / 1e4;
+const roundPoint = ([u, v]) => [round4(u), round4(v)];
 
-/** TODO (Part D): build the object above from your curve data. */
+/**
+ * Build the object above from curve data whose points are already (u, v):
+ *   { painting, kind: 'bezier-c1', segments }  or  { painting, kind: 'catmull-rom', points }
+ * Returns new arrays; the input is not modified.
+ */
 export function curveToJSON(curve) {
-  return todo('curveToJSON');
+  const out = { painting: curve.painting, kind: curve.kind };
+  if (curve.kind === 'bezier-c1') out.segments = curve.segments.map((seg) => seg.map(roundPoint));
+  else out.points = curve.points.map(roundPoint);
+  return out;
 }
 
 /** Provided: save any object as a .json download in the browser. */

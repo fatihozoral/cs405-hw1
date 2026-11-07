@@ -13,6 +13,7 @@ import { createCamera, createInspectionCamera, viewProjection } from './scene/ca
 import { createScene } from './scene/scene.js';
 import { createFrustum } from './scene/frustum.js';
 import { projectToPixels, cameraRay, intersectPaintingPlane, worldToUV } from './scene/picking.js';
+import { curveToJSON, downloadJSON } from './scene/curveExport.js';
 import { createPanel } from './ui/panel.js';
 import { Stats } from './ui/stats.js';
 import { attachPointer } from './ui/input.js';
@@ -60,6 +61,15 @@ async function main() {
 
   const scene = createScene({ gpu, renderer, painting, panel });
   const frustum = createFrustum(gpu);
+
+  pf.button('export Bézier JSON', () => {
+    const segments = scene.curves.segments();
+    downloadJSON(curveToJSON({ painting: current.id, kind: 'bezier-c1', segments }), 'curve.json');
+  });
+  pf.button('export Catmull–Rom JSON', () => {
+    const points = scene.curves.catmull;
+    downloadJSON(curveToJSON({ painting: current.id, kind: 'catmull-rom', points }), 'curve-catmull-rom.json');
+  });
 
   const vf = panel.folder('View');
   vf.button('reset', () => {

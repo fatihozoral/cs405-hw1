@@ -1,131 +1,140 @@
 # CS405 Project 1 — Transformations, Projection & Curves from Paintings
 
-Starter code for Project 1 (Fall 2026). Read the handout `CS405_Project1_2026.docx`
-for the rules, deliverables and grading, and `Project1/index.html` for the live
-demos of each part.
+Student: <NAME> (<ID>)
+Painting: Şeker Ahmed Paşa — *Kavunlu Natürmort*
 
-> **Replace this README** with your own before you submit (Part E): how to run
-> your application and what every control does.
+One WebGPU application: the painting hangs in the scene as a textured quad, with
+transformed objects and a scene graph in front of it, an orbiting camera with an
+inspection view, and curves traced over the melon.
 
-## 1. Getting started
+## Running
 
-Requirements: **Node.js 20.19 or newer** (`node -v`) and a browser with WebGPU —
-current Chrome or Edge, Safari 26+, or Firefox 141+ on Windows.
+Requirements: **Node.js 20.19+** and a browser with WebGPU — current Chrome or
+Edge, Safari 26+, or Firefox 141+ on Windows.
 
 ```bash
 npm install
-npm run dev        # opens http://localhost:5173
-npm test           # unit tests for your maths (they fail until you implement it)
+npm run dev        # http://localhost:5173
+npm test           # unit tests for the maths (src/math, src/scene/node.js)
 ```
 
-You should see your painting and a panel on the right with a frame-time counter.
-The Camera box says **PLACEHOLDER view** until `lookAt`, `perspective` and
-`multiply` work; after that it switches to your camera on its own.
+## Controls
 
-## 2. Putting it on GitHub
+### Mouse (on the canvas)
 
-The project is submitted as a GitHub repository. Keep it **private** until the
-deadline (sharing code is not allowed), and give the course staff access as
-announced on SUCourse.
+| Action | Effect |
+|---|---|
+| Left-drag on empty space | Orbit the **main** camera around its target (horizontal = yaw, vertical = pitch, pitch limited to ±89°). Works in both views. |
+| Left-press on a control point, then drag | Move that point in the plane of the painting (a point is picked if it is within 12 px; only points that are currently drawn can be picked). |
+| Wheel | Zoom the main camera: perspective changes the distance to the target (5 × near … 20); orthographic changes the visible height (0.2 … 10). |
 
-```bash
-git init
-git add .
-git commit -m "CS405 Project 1 starter"
-git branch -M main
-git remote add origin https://github.com/<you>/cs405-project1.git
-git push -u origin main
+Dragging a Bézier point keeps the curve C¹: moving a joint (P3, P6) moves both
+neighbouring handles with it; moving a handle next to a joint (P2/P4, P5/P7)
+mirrors the other one through the joint.
+
+### Panel
+
+The panel starts with a readout of frame time (ms and fps), CPU time per frame,
+and the number of draw calls and vertices submitted per frame.
+
+**Painting**
+- `painting` — choose the painting (also sets `?painting=<id>` in the URL).
+- `export Bézier JSON` — download the piecewise Bézier as `curve.json`.
+- `export Catmull–Rom JSON` — download the Catmull–Rom points as `curve-catmull-rom.json`.
+
+**Camera**
+- Status line — which camera is being looked through and its projection.
+- `view` — `main` (the orbit camera) or `inspection` (a fixed camera that shows the main camera's frustum).
+- `projection` — `perspective` or `orthographic` for the main camera.
+- Readout — eye, target, vertical fov, near and far of the main camera.
+- `near` (0.01 … 1), `far` (1 … 100) — the main camera's clipping planes.
+
+**Debug**
+- `debug axes` — draw every scene-graph node's local axes (x red, y green, z blue).
+- `frustum` — draw the main camera's frustum (yellow) in the inspection view.
+
+**Part A**
+- `T·R·S order` — build the gold box as M = T·R·S (on) or M = S·R·T (off).
+- Readout — both matrices of the gold box, with the active one marked.
+- Teal box: `x`, `y`, `z` (translation), `angle x`, `angle y` (radians), `scale x`, `scale y`, `scale z`.
+
+**Part B**
+- Readout — the scene-graph tree, indented by depth.
+
+**Part D**
+- `Bézier curve` — show the 3-segment C¹ Bézier (orange).
+- `control polygon` — show the Bézier control polygon (grey) and its points (white; the computed C¹ handles P4 and P7 in blue).
+- `Catmull–Rom` — show the Catmull–Rom curve and its points (green).
+- `de Casteljau` — show the de Casteljau construction for one segment.
+- `segment` (0 … 2), `t` (0 … 1) — which segment and parameter the construction uses.
+- `animate along curve` — move the rider box along the Bézier (off: it stays where it is).
+- `speed` — how fast the rider moves (fraction of the curve per second).
+
+**View**
+- `reset` — put everything back to its starting state: main camera, view, all
+  objects and sliders, the animation, debug toggles, the curves and the rider.
+- Note — how sRGB output is handled on this browser.
+
+## What is where
+
+- **Part A** — Three boxes in front of the painting (gold, red, teal). The gold
+  box spins and switches between T·R·S and S·R·T; the teal box is driven by the sliders.
+- **Part B** — A three-level arm (`arm base` → `arm` → `hand`) that swings in
+  front of the painting; every object is a node under one `root`.
+- **Part C** — Orbit/zoom with the mouse, perspective/orthographic switch, and the
+  `inspection` view with the main camera's frustum drawn in yellow.
+- **Part D** — A piecewise Bézier along the top of the melon and a Catmull–Rom
+  curve along the lower edge of the slice, draggable control points, the de Casteljau
+  construction, and a box (`curve rider`) that follows the Bézier, turned along its tangent.
+
+## Project structure
+
+```
+src/
+  main.js              wiring, camera controls, picking input, render loop
+  config.js            list of paintings and the default one
+  math/
+    vec3.js            3-component vector operations
+    mat4.js            4×4 matrices: transforms, rigid inverse, lookAt, projections
+    curves.js          Bézier, de Casteljau, C¹ piecewise curve, Catmull–Rom
+    todo.js            NotImplemented helper used by the starter
+  scene/
+    scene.js           objects, scene graph, animation, Part A/B/D panels
+    node.js            SceneNode: local/world transforms and traversal
+    camera.js          main and inspection cameras, P · V
+    frustum.js         line drawing of the main camera's frustum
+    curveLayer.js      curve control points, C¹ handles, curve drawing
+    picking.js         projecting points to the screen, mouse ray ∩ painting plane
+    curveExport.js     curve → JSON, file download
+    geometry.js        cube and axes vertex data
+  render/
+    gpu.js             WebGPU device, canvas, sRGB output, resize
+    renderer.js        one render pass per frame with depth; draw/vertex counter
+    painting.js        the painting as a textured quad
+    shader.js          shader creation with the shared colour helpers
+    texture.js         image → sRGB texture with mipmaps
+    shaders/           colour.wgsl, painting.wgsl, mesh.wgsl (lit boxes), lines.wgsl (coloured lines)
+  ui/
+    panel.js           control panel (folders, toggles, sliders, readouts)
+    stats.js           frame-time and vertex readout
+    input.js           pointer events on the canvas
+    style.css          page and panel style
+tests/                 unit tests (node --test)
 ```
 
-At the end: `git tag project1-final && git push origin project1-final`.
-The tag's timestamp is what gets graded.
+## Conventions
 
-## 3. What is provided and what is yours
+- Matrices are `Float32Array(16)` in **column-major** order (element (r, c) at `c*4 + r`),
+  column vectors: p′ = M · p.
+- Object matrices are built as **M = T·R·S** (scale first, then rotate, then translate).
+- Angles are in **radians**; the world is right-handed; the camera looks down −z.
+- Projections use **WebGPU depth**: z ∈ [0, 1] after the divide (near → 0, far → 1).
+- Colours are computed in linear RGB; shaders return `toOutput(colour)`.
 
-| Path | Status | Part |
-|---|---|---|
-| `src/render/gpu.js` | provided — device, canvas, sRGB output, resize | |
-| `src/render/renderer.js` | provided — one render pass per frame with depth; vertex counter | E |
-| `src/render/painting.js` | provided — the painting as a textured quad; **a complete example draw** | |
-| `src/render/texture.js` | provided — image → `rgba8unorm-srgb` texture with mipmaps | |
-| `src/render/shaders/*.wgsl` | provided — `toOutput()` for correct sRGB | |
-| `src/ui/panel.js`, `stats.js`, `input.js` | provided — panel, frame time, pointer events | E |
-| `src/scene/geometry.js` | provided — cube and axes vertex data | |
-| `src/math/vec3.js` | **TODO** | A, C |
-| `src/math/mat4.js` | **TODO** — `format()` is provided | A, C |
-| `src/math/curves.js` | **TODO** | D |
-| `src/scene/node.js` | **TODO** `updateWorld()` | B |
-| `src/scene/camera.js` | uses your `mat4`; you add orbit controls in `main.js` | C |
-| `src/scene/scene.js` | **yours** — objects, scene graph, curves | A, B, D |
-| `src/scene/curveExport.js` | **TODO** `curveToJSON()`; `downloadJSON()` is provided | D |
-| `src/main.js` | wiring and render loop — you will extend it | C, E |
+## Deliverables
 
-Every function you still have to write throws `NotImplemented` ("TODO: implement …").
-Keep the folder split `math/ scene/ render/ ui/` (Part E grades code structure).
-You may add files.
-
-## 4. Conventions — the tests check these
-
-- Matrices are `Float32Array(16)`, **column-major**: element (row r, col c) is at `c*4 + r`;
-  translation sits at indices 12, 13, 14. This is exactly what you upload to a WGSL `mat4x4f`.
-- Column vectors: `p' = M · p`. `multiply(A, B)` is `A·B`, so `B` acts first.
-- Right-handed world; angles in **radians**; `rotateZ(π/2)` takes +x to +y.
-- View space: camera at the origin looking down **−z**, +y up.
-- Clip space is **WebGPU's**: after dividing by w, x, y ∈ [−1, 1] and **z ∈ [0, 1]**
-  (near → 0, far → 1). OpenGL's [−1, 1] depth formulas fail the tests.
-- The painting quad: centred at the origin in the plane z = 0, y ∈ [−1, 1],
-  x ∈ [−a, a] with a = image width / height. "In front of the painting" means z > 0.
-- Colour: shaders work in **linear** RGB and return `toOutput(colour)`. Textures
-  you load with `textureFromBitmap()` are sRGB and decode to linear automatically.
-
-## 5. Tests
-
-`npm test` runs `tests/*.test.js` with Node's built-in test runner (no extra
-packages). `npm run test:watch` re-runs them when you save. Until you implement
-a function its tests fail with `TODO: implement <name>`; the goal is all green.
-For the second curve family, implement `catmullRom` **or** `bspline` (+ `bsplineBasis`);
-the tests skip the one you leave out.
-
-The tests check the conventions, not your whole project: passing them is
-necessary, not sufficient. Do not edit the tests to make them pass.
-
-## 6. Drawing your own objects
-
-`render/painting.js` is a full, small example: vertex buffer → uniform buffer →
-bind group → pipeline → `draw()`. Copy its structure for a mesh pipeline
-(`scene/geometry.js` gives you a cube with normals). Two things that catch people out:
-
-- `queue.writeBuffer()` calls all run **before** the frame's commands. Objects
-  that share one uniform buffer all see the last value. Use one uniform buffer
-  per object (or one big buffer with dynamic offsets).
-- Every pipeline that draws to the canvas needs
-  `targets: [{ format: gpu.viewFormat }]`, `constants: fragmentConstants(gpu)` in its
-  fragment stage, and `depthStencil: { format: DEPTH_FORMAT, … }`. Build shaders with
-  `createShader()` so `toOutput()` is available.
-
-Call `renderer.countDraw(vertexCount)` after each draw so the vertex counter is right.
-
-## 7. Choosing a painting
-
-Pick one in the panel, with `?painting=<id>` in the URL, or set `DEFAULT_PAINTING`
-in `src/config.js`. Bundled: `kavunlu`, `kabatas`, `moda`, `selim-turbesi`,
-`ormanda-karaca`. To use another painting from the Sakıp Sabancı Museum collection,
-put the image in `public/paintings/` (long side about 1280 px) and add an entry
-to `PAINTINGS` in `src/config.js`.
-
-## 8. Curve export format (Part D)
-
-See the comment at the top of `src/scene/curveExport.js`. Control points are in
-normalised painting coordinates (u, v ∈ [0, 1], origin top-left, v down).
-
-## 9. Troubleshooting
-
-- **"This browser has no WebGPU"**: update the browser; serve from `localhost`
-  (opening `index.html` as a file does not work). Linux Chrome may need
-  `chrome://flags/#enable-unsafe-webgpu` and `#enable-vulkan`.
-- **Black or blank canvas, no error on the page**: open the browser console. WGSL
-  errors are printed with line numbers that match your `.wgsl` file.
-- **Everything is too dark or washed out**: you encoded sRGB twice, or not at all.
-  Return `toOutput(linearColour)`; do not apply gamma yourself.
-- **Objects disappear when the camera moves**: check near/far and that your
-  perspective maps depth to [0, 1], not [−1, 1].
+- `curve.json` and `curve-catmull-rom.json` — the exported curves: painting id,
+  kind, and control points in normalised painting coordinates (u, v ∈ [0, 1],
+  origin top-left, v down), as Bézier segments of 4 points or a list of Catmull–Rom points.
+- `report.pdf` — the report.
+- Git tag `project1-final` marks the submitted version.

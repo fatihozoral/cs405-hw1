@@ -13,11 +13,12 @@
 import linesWGSL from '../render/shaders/lines.wgsl?raw';
 import { createShader, fragmentConstants } from '../render/shader.js';
 import { DEPTH_FORMAT } from '../render/renderer.js';
-import { cubicBezier, c1NextControl, catmullRom } from '../math/curves.js';
+import { cubicBezier, c1NextControl, catmullRom, deCasteljau } from '../math/curves.js';
 
 const Z_OFFSET = 0.005;
 const SAMPLES = 32; // per segment
 const POINT_SIZE = 0.025; // side of a control-point square, world units
+const CURVE_POINT_SIZE = 0.04; // the de Casteljau point on the curve
 
 /** Joints of the piecewise Bézier; the point after each one is a C¹ handle. */
 const JOINTS = [3, 6];
@@ -41,9 +42,13 @@ const GREY = [0.3, 0.3, 0.3];
 const WHITE = [1, 1, 1];
 const BLUE = [0.1, 0.3, 1];
 const GREEN = [0.1, 0.75, 0.15];
+/** de Casteljau levels 1, 2, 3 (level 0 is the control polygon itself). */
+const LEVEL_COLORS = [null, [0.3, 0.7, 1], [0.5, 0.1, 0.8], [1, 0.03, 0.03]];
 
-const MAX_LINE_VERTICES = (3 * SAMPLES * 2) + (BEZIER_START.length - 1) * 2 + (3 * SAMPLES * 2);
-const MAX_POINT_VERTICES = (BEZIER_START.length + CATMULL_START.length) * 6;
+const CASTELJAU_LINE_VERTICES = (2 + 1) * 2;
+const CASTELJAU_POINT_VERTICES = (3 + 2 + 1) * 6;
+const MAX_LINE_VERTICES = (3 * SAMPLES * 2) + (BEZIER_START.length - 1) * 2 + (3 * SAMPLES * 2) + CASTELJAU_LINE_VERTICES;
+const MAX_POINT_VERTICES = (BEZIER_START.length + CATMULL_START.length) * 6 + CASTELJAU_POINT_VERTICES;
 
 export function createCurveLayer(gpu, painting) {
   const { device } = gpu;
@@ -159,15 +164,29 @@ export function createCurveLayer(gpu, painting) {
     }
   }
 
-  /** Square of side POINT_SIZE in the painting plane, centred on p. */
-  function pushSquare(out, p, color) {
-    const [x, y, z] = toWorld(p), h = POINT_SIZE / 2;
+  /** Square of side `size` in the painting plane, centred on p. */
+  function pushSquare(out, p, color, size = POINT_SIZE) {
+    const [x, y, z] = toWorld(p), h = size / 2;
     const c = [[x - h, y - h], [x + h, y - h], [x + h, y + h], [x - h, y + h]];
     for (const i of [0, 1, 2, 0, 2, 3]) out.push(c[i][0], c[i][1], z, ...color);
   }
 
+  /** All de Casteljau levels of the selected Bézier segment at the panel's t. */
+  function casteljauLevels(show) {
+    const s = 3 * Math.round(show.segment);
+    return deCasteljau(bezier.slice(s, s + 4), show.t);
+  }
+
   function buildLines(show) {
     const out = [];
+    if (show.casteljau) {
+      casteljauLevels(show).forEach((level, l) => {
+        if (l === 0) return;
+        for (let i = 0; i + 1 < level.length; i++) {
+          out.push(...toWorld(level[i]), ...LEVEL_COLORS[l], ...toWorld(level[i + 1]), ...LEVEL_COLORS[l]);
+        }
+      });
+    }
     if (show.bezier) {
       for (let s = 0; s + 3 < bezier.length; s += 3) {
         const [p0, p1, p2, p3] = bezier.slice(s, s + 4);
@@ -195,6 +214,14 @@ export function createCurveLayer(gpu, painting) {
     }
     if (show.catmull) {
       for (const p of catmull) pushSquare(out, p, GREEN);
+    }
+    if (show.casteljau) {
+      const levels = casteljauLevels(show);
+      levels.forEach((level, l) => {
+        if (l === 0) return;
+        const size = l === levels.length - 1 ? CURVE_POINT_SIZE : POINT_SIZE;
+        for (const p of level) pushSquare(out, p, LEVEL_COLORS[l], size);
+      });
     }
     return out;
   }
@@ -224,7 +251,7 @@ export function createCurveLayer(gpu, painting) {
      * @param {GPURenderPassEncoder} pass
      * @param {Float32Array} viewProj  P · V
      * @param {import('../render/renderer.js').Renderer} renderer
-     * @param {{ bezier: boolean, polygon: boolean, catmull: boolean }} show
+     * @param {{ bezier: boolean, polygon: boolean, catmull: boolean, casteljau: boolean, segment: number, t: number }} show
      */
     draw(pass, viewProj, renderer, show) {
       // Squares first, so the lines (same depth) do not cover them.

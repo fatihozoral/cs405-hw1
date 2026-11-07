@@ -54,7 +54,7 @@ export function createScene({ gpu, renderer, painting, panel }) {
   const state = {
     debugAxes: false,
     trs: true,
-    curves: { bezier: true, polygon: true, catmull: true },
+    curves: { bezier: true, polygon: true, catmull: true, casteljau: true, segment: 0, t: 0.5 },
   };
 
   // Example of wiring a control. Add a folder per part as you go.
@@ -226,6 +226,9 @@ export function createScene({ gpu, renderer, painting, panel }) {
     pd.toggle('Bézier curve', state.curves, 'bezier'),
     pd.toggle('control polygon', state.curves, 'polygon'),
     pd.toggle('Catmull–Rom', state.curves, 'catmull'),
+    pd.toggle('de Casteljau', state.curves, 'casteljau'),
+    pd.slider('segment', state.curves, 'segment', 0, 2, 1),
+    pd.slider('t', state.curves, 't', 0, 1, 0.01),
   ];
 
   return {
@@ -297,7 +300,7 @@ export function createScene({ gpu, renderer, painting, panel }) {
       trsToggle.update();
       for (const s of sliders) s.update();
       curves.reset();
-      Object.assign(state.curves, { bezier: true, polygon: true, catmull: true });
+      Object.assign(state.curves, { bezier: true, polygon: true, catmull: true, casteljau: true, segment: 0, t: 0.5 });
       for (const c of curveToggles) c.update();
     },
   };

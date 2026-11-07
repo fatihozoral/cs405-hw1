@@ -1,0 +1,201 @@
+/**
+ * Curves over the painting — Part D.
+ *
+ * Control points live in NORMALISED painting coordinates (u, v ∈ [0, 1],
+ * origin top-left, v down), the same as curveExport.js. They are taken to
+ * world space every frame with the painting's current aspect a:
+ *     x = (2u − 1)·a,   y = 1 − 2v,   z = Z_OFFSET (just in front of the quad)
+ *
+ * Bézier: 3 segments = 10 control points P0..P9, segment i = P3i..P3i+3.
+ * The handles right after each joint (P4, P7) are not free: enforceC1()
+ * computes them so the curve is C¹ at P3 and P6.
+ */
+import linesWGSL from '../render/shaders/lines.wgsl?raw';
+import { createShader, fragmentConstants } from '../render/shader.js';
+import { DEPTH_FORMAT } from '../render/renderer.js';
+import { cubicBezier, c1NextControl, catmullRom } from '../math/curves.js';
+
+const Z_OFFSET = 0.005;
+const SAMPLES = 32; // per segment
+const POINT_SIZE = 0.025; // side of a control-point square, world units
+
+/** Joints of the piecewise Bézier; the point after each one is a C¹ handle. */
+const JOINTS = [3, 6];
+export const C1_HANDLES = JOINTS.map((j) => j + 1);
+
+/** Upper outline of the melon in "kavunlu", left end → right end. P4 and P7 are recomputed by enforceC1(). */
+const BEZIER_START = [
+  [0.227, 0.448], [0.223, 0.325], [0.250, 0.224], [0.309, 0.218],
+  [0.368, 0.212], [0.438, 0.112], [0.594, 0.118],
+  [0.750, 0.124], [0.875, 0.258], [0.887, 0.448],
+];
+
+/** Lower edge of the melon slice; the curve runs through the inner four points. */
+const CATMULL_START = [
+  [0.188, 0.638], [0.234, 0.750], [0.352, 0.795], [0.508, 0.808], [0.664, 0.778], [0.820, 0.683],
+];
+
+/* LINEAR colours */
+const ORANGE = [1, 0.35, 0.02];
+const GREY = [0.3, 0.3, 0.3];
+const WHITE = [1, 1, 1];
+const BLUE = [0.1, 0.3, 1];
+const GREEN = [0.1, 0.75, 0.15];
+
+const MAX_LINE_VERTICES = (3 * SAMPLES * 2) + (BEZIER_START.length - 1) * 2 + (3 * SAMPLES * 2);
+const MAX_POINT_VERTICES = (BEZIER_START.length + CATMULL_START.length) * 6;
+
+export function createCurveLayer(gpu, painting) {
+  const { device } = gpu;
+
+  /** Edited in place (so references held by the UI stay valid). */
+  const bezier = BEZIER_START.map((p) => [...p]);
+  const catmull = CATMULL_START.map((p) => [...p]);
+
+  /** Recompute P4 and P7 from the point before each joint, mirrored through the joint. */
+  function enforceC1() {
+    for (const j of JOINTS) bezier[j + 1] = c1NextControl(bezier[j - 1], bezier[j]);
+  }
+  enforceC1();
+
+  function reset() {
+    BEZIER_START.forEach((p, i) => { bezier[i] = [...p]; });
+    CATMULL_START.forEach((p, i) => { catmull[i] = [...p]; });
+    enforceC1();
+  }
+
+  const toWorld = ([u, v]) => [(2 * u - 1) * painting.aspect, 1 - 2 * v, Z_OFFSET];
+
+  /* ---------------- GPU objects ---------------- */
+  const module = createShader(device, linesWGSL, 'curves');
+  const makePipeline = (label, topology) => device.createRenderPipeline({
+    label,
+    layout: 'auto',
+    vertex: {
+      module, entryPoint: 'vs',
+      buffers: [{
+        arrayStride: 6 * 4,
+        attributes: [
+          { shaderLocation: 0, offset: 0, format: 'float32x3' }, // position
+          { shaderLocation: 1, offset: 3 * 4, format: 'float32x3' }, // colour
+        ],
+      }],
+    },
+    fragment: {
+      module, entryPoint: 'fs',
+      targets: [{ format: gpu.viewFormat }],
+      constants: fragmentConstants(gpu),
+    },
+    primitive: { topology },
+    depthStencil: { format: DEPTH_FORMAT, depthWriteEnabled: true, depthCompare: 'less' },
+  });
+
+  /** Pipeline + its own vertex buffer, uniform buffer and bind group. */
+  const makeLayer = (label, topology, maxVertices) => {
+    const pipeline = makePipeline(label, topology);
+    const uniforms = device.createBuffer({
+      label: `${label} uniforms`,
+      size: 64, // one mat4x4f
+      usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST,
+    });
+    const data = new Float32Array(maxVertices * 6);
+    return {
+      pipeline, uniforms, data,
+      vertices: device.createBuffer({
+        label: `${label} vertices`,
+        size: data.byteLength,
+        usage: GPUBufferUsage.VERTEX | GPUBufferUsage.COPY_DST,
+      }),
+      bindGroup: device.createBindGroup({
+        layout: pipeline.getBindGroupLayout(0),
+        entries: [{ binding: 0, resource: { buffer: uniforms } }],
+      }),
+    };
+  };
+  const lines = makeLayer('curve lines', 'line-list', MAX_LINE_VERTICES);
+  const points = makeLayer('curve points', 'triangle-list', MAX_POINT_VERTICES);
+
+  /* ---------------- vertex data ---------------- */
+
+  /** Sample one curve segment f(t), t ∈ [0, 1], as line-list pairs. */
+  function pushCurve(out, f, color) {
+    let prev = toWorld(f(0));
+    for (let k = 1; k <= SAMPLES; k++) {
+      const next = toWorld(f(k / SAMPLES));
+      out.push(...prev, ...color, ...next, ...color);
+      prev = next;
+    }
+  }
+
+  /** Square of side POINT_SIZE in the painting plane, centred on p. */
+  function pushSquare(out, p, color) {
+    const [x, y, z] = toWorld(p), h = POINT_SIZE / 2;
+    const c = [[x - h, y - h], [x + h, y - h], [x + h, y + h], [x - h, y + h]];
+    for (const i of [0, 1, 2, 0, 2, 3]) out.push(c[i][0], c[i][1], z, ...color);
+  }
+
+  function buildLines(show) {
+    const out = [];
+    if (show.bezier) {
+      for (let s = 0; s + 3 < bezier.length; s += 3) {
+        const [p0, p1, p2, p3] = bezier.slice(s, s + 4);
+        pushCurve(out, (t) => cubicBezier(p0, p1, p2, p3, t), ORANGE);
+      }
+    }
+    if (show.polygon) {
+      for (let i = 0; i + 1 < bezier.length; i++) {
+        out.push(...toWorld(bezier[i]), ...GREY, ...toWorld(bezier[i + 1]), ...GREY);
+      }
+    }
+    if (show.catmull) {
+      for (let i = 0; i + 3 < catmull.length; i++) {
+        const [p0, p1, p2, p3] = catmull.slice(i, i + 4);
+        pushCurve(out, (t) => catmullRom(p0, p1, p2, p3, t), GREEN);
+      }
+    }
+    return out;
+  }
+
+  function buildPoints(show) {
+    const out = [];
+    if (show.polygon) {
+      bezier.forEach((p, i) => pushSquare(out, p, C1_HANDLES.includes(i) ? BLUE : WHITE));
+    }
+    if (show.catmull) {
+      for (const p of catmull) pushSquare(out, p, GREEN);
+    }
+    return out;
+  }
+
+  function drawLayer(pass, layer, values, viewProj, renderer) {
+    const count = values.length / 6;
+    if (count === 0) return;
+    layer.data.set(values);
+    device.queue.writeBuffer(layer.vertices, 0, layer.data, 0, values.length);
+    device.queue.writeBuffer(layer.uniforms, 0, viewProj); // vertices are already in world space
+    pass.setPipeline(layer.pipeline);
+    pass.setBindGroup(0, layer.bindGroup);
+    pass.setVertexBuffer(0, layer.vertices);
+    pass.draw(count);
+    renderer.countDraw(count);
+  }
+
+  return {
+    bezier,
+    catmull,
+    enforceC1,
+    reset,
+
+    /**
+     * @param {GPURenderPassEncoder} pass
+     * @param {Float32Array} viewProj  P · V
+     * @param {import('../render/renderer.js').Renderer} renderer
+     * @param {{ bezier: boolean, polygon: boolean, catmull: boolean }} show
+     */
+    draw(pass, viewProj, renderer, show) {
+      // Squares first, so the lines (same depth) do not cover them.
+      drawLayer(pass, points, buildPoints(show), viewProj, renderer);
+      drawLayer(pass, lines, buildLines(show), viewProj, renderer);
+    },
+  };
+}

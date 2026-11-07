@@ -30,6 +30,7 @@ import { createShader, fragmentConstants } from '../render/shader.js';
 import { DEPTH_FORMAT } from '../render/renderer.js';
 import { cube, axes } from './geometry.js';
 import { SceneNode } from './node.js';
+import { createCurveLayer } from './curveLayer.js';
 import * as mat4 from '../math/mat4.js';
 
 const CUBE_VERTICES = 36;
@@ -53,6 +54,7 @@ export function createScene({ gpu, renderer, painting, panel }) {
   const state = {
     debugAxes: false,
     trs: true,
+    curves: { bezier: true, polygon: true, catmull: true },
   };
 
   // Example of wiring a control. Add a folder per part as you go.
@@ -216,8 +218,19 @@ export function createScene({ gpu, renderer, painting, panel }) {
   root.traverse((n, depth) => tree.push(`${'  '.repeat(depth)}${n.name}`));
   pb.text(tree.join('\n'));
 
+  /* ---------------- Part D: curves over the painting ---------------- */
+  const curves = createCurveLayer(gpu, painting);
+
+  const pd = panel.folder('Part D');
+  const curveToggles = [
+    pd.toggle('Bézier curve', state.curves, 'bezier'),
+    pd.toggle('control polygon', state.curves, 'polygon'),
+    pd.toggle('Catmull–Rom', state.curves, 'catmull'),
+  ];
+
   return {
     state,
+    curves,
 
     update(dt, time) {
       for (const o of objects) {
@@ -257,6 +270,8 @@ export function createScene({ gpu, renderer, painting, panel }) {
         renderer.countDraw(CUBE_VERTICES);
       });
 
+      curves.draw(pass, viewProj, renderer, state.curves);
+
       if (!state.debugAxes) return;
       pass.setPipeline(linesPipeline);
       pass.setVertexBuffer(0, axesVertices);
@@ -281,6 +296,9 @@ export function createScene({ gpu, renderer, painting, panel }) {
       state.trs = true;
       trsToggle.update();
       for (const s of sliders) s.update();
+      curves.reset();
+      Object.assign(state.curves, { bezier: true, polygon: true, catmull: true });
+      for (const c of curveToggles) c.update();
     },
   };
 }

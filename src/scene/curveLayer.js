@@ -66,6 +66,38 @@ export function createCurveLayer(gpu, painting) {
 
   const toWorld = ([u, v]) => [(2 * u - 1) * painting.aspect, 1 - 2 * v, Z_OFFSET];
 
+  /** Control points currently drawn (so they can be picked): { curve, index, world }. */
+  function visiblePoints(show) {
+    const out = [];
+    if (show.polygon) bezier.forEach((p, index) => out.push({ curve: 'bezier', index, world: toWorld(p) }));
+    if (show.catmull) catmull.forEach((p, index) => out.push({ curve: 'catmull', index, world: toWorld(p) }));
+    return out;
+  }
+
+  /**
+   * Move one control point to `uv`, keeping the Bézier C¹:
+   *   a computed handle (P4, P7) moves its partner across the joint instead,
+   *   a joint (P3, P6) carries both neighbouring handles with it.
+   */
+  function movePoint(curve, i, uv) {
+    if (curve === 'catmull') {
+      catmull[i] = [...uv];
+      return;
+    }
+    const h = C1_HANDLES.indexOf(i);
+    if (h >= 0) {
+      const j = JOINTS[h];
+      bezier[j - 1] = bezier[j].map((x, k) => 2 * x - uv[k]);
+    } else if (JOINTS.includes(i)) {
+      const d = uv.map((x, k) => x - bezier[i][k]);
+      for (const n of [i - 1, i + 1]) bezier[n] = bezier[n].map((x, k) => x + d[k]);
+      bezier[i] = [...uv];
+    } else {
+      bezier[i] = [...uv];
+    }
+    enforceC1();
+  }
+
   /* ---------------- GPU objects ---------------- */
   const module = createShader(device, linesWGSL, 'curves');
   const makePipeline = (label, topology) => device.createRenderPipeline({
@@ -185,6 +217,8 @@ export function createCurveLayer(gpu, painting) {
     catmull,
     enforceC1,
     reset,
+    visiblePoints,
+    movePoint,
 
     /**
      * @param {GPURenderPassEncoder} pass

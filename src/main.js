@@ -12,6 +12,7 @@ import { Painting } from './render/painting.js';
 import { createCamera, createInspectionCamera, viewProjection } from './scene/camera.js';
 import { createScene } from './scene/scene.js';
 import { createFrustum } from './scene/frustum.js';
+import { projectToPixels, cameraRay, intersectPaintingPlane, worldToUV } from './scene/picking.js';
 import { createPanel } from './ui/panel.js';
 import { Stats } from './ui/stats.js';
 import { attachPointer } from './ui/input.js';
@@ -102,10 +103,40 @@ async function main() {
     camera.eye = vec3.add(camera.target, vec3.scale(offset, next / r));
   }
 
+  const PICK_RADIUS = 12; // CSS pixels
+  let picked = null; // { curve, index } while a control point is being dragged
+
+  const activeCamera = () => (view === 'inspection' ? inspection : camera);
+
+  /** Nearest visible control point within PICK_RADIUS of the mouse, or null. */
+  function pick(px) {
+    const vp = viewProjection(activeCamera(), canvas.width / canvas.height, painting.aspect).matrix;
+    let best = null, bestDist = PICK_RADIUS;
+    for (const p of scene.curves.visiblePoints(scene.state.curves)) {
+      const s = projectToPixels(vp, p.world, canvas.clientWidth, canvas.clientHeight);
+      if (!s) continue;
+      const d = Math.hypot(s[0] - px[0], s[1] - px[1]);
+      if (d < bestDist) { best = p; bestDist = d; }
+    }
+    return best;
+  }
+
+  /** Move the picked point to where the mouse ray meets the painting. */
+  function dragPicked(ndc) {
+    const hit = intersectPaintingPlane(cameraRay(activeCamera(), canvas.width / canvas.height, ndc));
+    if (hit) scene.curves.movePoint(picked.curve, picked.index, worldToUV(hit, painting.aspect));
+  }
+
   attachPointer(canvas, {
-    // TODO (Part D): pick / drag control points on the painting.
+    down(e) {
+      if (e.button === 0) picked = pick(e.px);
+    },
     drag(e) {
-      if (e.button === 0) orbit(e.dx, e.dy);
+      if (picked) dragPicked(e.ndc);
+      else if (e.button === 0) orbit(e.dx, e.dy);
+    },
+    up() {
+      picked = null;
     },
     wheel(e) {
       zoom(e.delta);

@@ -179,7 +179,7 @@ async function main() {
     renderer.render((pass) => {
       painting.draw(pass, paintingMVP, renderer);
       scene.draw(pass, vp.matrix);
-      if (view === 'inspection') frustum.draw(pass, vp.matrix, camera, aspect, renderer);
+      if (view === 'inspection' && scene.state.frustum) frustum.draw(pass, vp.matrix, camera, aspect, renderer);
     });
 
     stats.end(renderer.stats);

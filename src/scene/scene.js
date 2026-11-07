@@ -58,15 +58,17 @@ export function createScene({ gpu, renderer, painting, panel }) {
   const { device } = gpu;
   const state = {
     debugAxes: false,
+    frustum: true, // read by main.js: draw the main camera's frustum in the inspection view
     trs: true,
     curves: { bezier: true, polygon: true, catmull: true, casteljau: true, segment: 0, t: 0.5 },
     rider: { animate: true, speed: 0.1 },
   };
 
-  // Example of wiring a control. Add a folder per part as you go.
-  const f = panel.folder('Scene');
-  f.toggle('debug axes', state, 'debugAxes');
-  f.note('Add your objects in src/scene/scene.js.');
+  const f = panel.folder('Debug');
+  const debugToggles = [
+    f.toggle('debug axes', state, 'debugAxes'),
+    f.toggle('frustum', state, 'frustum'),
+  ];
 
   /* ---------------- Part A: mesh pipeline ---------------- */
   const cubeData = cube();
@@ -330,6 +332,9 @@ export function createScene({ gpu, renderer, painting, panel }) {
         o.ry = b.ry;
       });
       armTime = 0;
+      state.debugAxes = false;
+      state.frustum = true;
+      for (const d of debugToggles) d.update();
       state.trs = true;
       trsToggle.update();
       for (const s of sliders) s.update();

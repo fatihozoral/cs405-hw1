@@ -1,6 +1,6 @@
 # CS405 Project 1 — Transformations, Projection & Curves from Paintings
 
-Student: <NAME> (<ID>)
+Student: Sümer Fatih Özoral 32546
 Painting: Şeker Ahmed Paşa — *Kavunlu Natürmort*
 
 One WebGPU application: the painting hangs in the scene as a textured quad, with
@@ -60,6 +60,7 @@ and the number of draw calls and vertices submitted per frame.
 
 **Part B**
 - Readout — the scene-graph tree, indented by depth.
+- `pause arm` — freeze the arm animation; the readout below shows the joint angles (base Y, arm Z, hand Z, radians) and the `hand` node's local and world matrices.
 
 **Part D**
 - `Bézier curve` — show the 3-segment C¹ Bézier (orange).

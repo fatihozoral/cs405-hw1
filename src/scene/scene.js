@@ -62,6 +62,7 @@ export function createScene({ gpu, renderer, painting, panel }) {
     trs: true,
     curves: { bezier: true, polygon: true, catmull: true, casteljau: true, segment: 0, t: 0.5 },
     rider: { animate: true, speed: 0.1 },
+    pauseArm: false,
   };
 
   const f = panel.folder('Debug');
@@ -230,6 +231,8 @@ export function createScene({ gpu, renderer, painting, panel }) {
   const tree = [];
   root.traverse((n, depth) => tree.push(`${'  '.repeat(depth)}${n.name}`));
   pb.text(tree.join('\n'));
+  const pauseToggle = pb.toggle('pause arm', state, 'pauseArm');
+  const handReadout = pb.text('');
 
   /* ---------------- Part D: curves over the painting ---------------- */
   const curves = createCurveLayer(gpu, painting);
@@ -272,11 +275,14 @@ export function createScene({ gpu, renderer, painting, panel }) {
         o.node.local = o === shown && !state.trs ? srtOf(p) : trsOf(p);
       }
 
-      armTime += dt;
+      if (!state.pauseArm) armTime += dt;
       const t = armTime;
-      base.local = mat4.multiply(mat4.translate(...BASE_POS), mat4.rotateY(0.6 * Math.sin(0.5 * t)));
-      arm.local = mat4.multiply(mat4.translate(0, BASE_H, 0), mat4.rotateZ(0.5 * Math.sin(1.1 * t)));
-      hand.local = mat4.multiply(mat4.translate(0, ARM_LEN, 0), mat4.rotateZ(0.9 * Math.sin(1.7 * t + 0.5)));
+      const baseY = 0.6 * Math.sin(0.5 * t);
+      const armZ = 0.5 * Math.sin(1.1 * t);
+      const handZ = 0.9 * Math.sin(1.7 * t + 0.5);
+      base.local = mat4.multiply(mat4.translate(...BASE_POS), mat4.rotateY(baseY));
+      arm.local = mat4.multiply(mat4.translate(0, BASE_H, 0), mat4.rotateZ(armZ));
+      hand.local = mat4.multiply(mat4.translate(0, ARM_LEN, 0), mat4.rotateZ(handZ));
 
       if (state.rider.animate) {
         riderU += state.rider.speed * dt;
@@ -285,6 +291,13 @@ export function createScene({ gpu, renderer, painting, panel }) {
       placeRider(riderU);
 
       root.updateWorld();
+
+      handReadout.set(
+        `angles (rad)\n` +
+        `base Y ${baseY.toFixed(4)}  arm Z ${armZ.toFixed(4)}  hand Z ${handZ.toFixed(4)}\n\n` +
+        `hand local\n${mat4.format(hand.local, 4)}\n\n` +
+        `hand world\n${mat4.format(hand.world, 4)}`
+      );
 
       const p = parts(shown);
       readout.set(
@@ -335,6 +348,8 @@ export function createScene({ gpu, renderer, painting, panel }) {
       state.debugAxes = false;
       state.frustum = true;
       for (const d of debugToggles) d.update();
+      state.pauseArm = false;
+      pauseToggle.update();
       state.trs = true;
       trsToggle.update();
       for (const s of sliders) s.update();

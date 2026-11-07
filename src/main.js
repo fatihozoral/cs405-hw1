@@ -16,6 +16,7 @@ import { Stats } from './ui/stats.js';
 import { attachPointer } from './ui/input.js';
 import { PAINTINGS, DEFAULT_PAINTING, paintingURL } from './config.js';
 import * as mat4 from './math/mat4.js';
+import * as vec3 from './math/vec3.js';
 
 async function main() {
   const canvas = document.getElementById('gfx');
@@ -57,11 +58,43 @@ async function main() {
   vf.note(gpu.encodeSRGB ? 'sRGB: encoded in shader (fallback)' : 'sRGB: canvas -srgb view');
 
   /* -------------- input --------------- */
+  const ORBIT_SPEED = 0.005; // radians per CSS pixel
+  const MAX_PITCH = 89 * Math.PI / 180;
+  const ZOOM_SPEED = 0.001; // per wheel delta unit, applied as exp(·) so zoom feels even
+  const MAX_DIST = 20;
+  const MIN_ORTHO = 0.2, MAX_ORTHO = 10;
+
+  /** Rotate eye around target in spherical coordinates (yaw about +y, pitch from the xz-plane). */
+  function orbit(dx, dy) {
+    const offset = vec3.sub(camera.eye, camera.target);
+    const r = vec3.length(offset);
+    const yaw = Math.atan2(offset[0], offset[2]) - dx * ORBIT_SPEED;
+    const pitch = Math.min(MAX_PITCH, Math.max(-MAX_PITCH, Math.asin(offset[1] / r) + dy * ORBIT_SPEED));
+    const dir = [Math.cos(pitch) * Math.sin(yaw), Math.sin(pitch), Math.cos(pitch) * Math.cos(yaw)];
+    camera.eye = vec3.add(camera.target, vec3.scale(dir, r));
+  }
+
+  function zoom(delta) {
+    const k = Math.exp(delta * ZOOM_SPEED);
+    if (camera.projection === 'orthographic') {
+      camera.orthoHeight = Math.min(MAX_ORTHO, Math.max(MIN_ORTHO, camera.orthoHeight * k));
+      return;
+    }
+    const offset = vec3.sub(camera.eye, camera.target);
+    const r = vec3.length(offset);
+    const minDist = 5 * camera.near; // keep the target well beyond the near plane
+    const next = Math.min(MAX_DIST, Math.max(minDist, r * k));
+    camera.eye = vec3.add(camera.target, vec3.scale(offset, next / r));
+  }
+
   attachPointer(canvas, {
-    // TODO (Part C): orbit the camera on drag, zoom on wheel.
     // TODO (Part D): pick / drag control points on the painting.
-    drag(e) {},
-    wheel(e) {},
+    drag(e) {
+      if (e.button === 0) orbit(e.dx, e.dy);
+    },
+    wheel(e) {
+      zoom(e.delta);
+    },
   });
 
   /* ------------ render loop ----------- */

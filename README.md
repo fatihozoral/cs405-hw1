@@ -1,11 +1,11 @@
 # CS405 Project 1 — Transformations, Projection & Curves from Paintings
 
 Student: Sümer Fatih Özoral 32546
-Painting: Şeker Ahmed Paşa — *Kavunlu Natürmort*
+Painting: Şevket Dağ — *II. Selim Türbesi Kapısı*
 
 One WebGPU application: the painting hangs in the scene as a textured quad, with
 transformed objects and a scene graph in front of it, an orbiting camera with an
-inspection view, and curves traced over the melon.
+inspection view, and curves traced over the arch and curtain above the door.
 
 ## Running
 
@@ -54,13 +54,13 @@ and the number of draw calls and vertices submitted per frame.
 - `frustum` — draw the main camera's frustum (yellow) in the inspection view.
 
 **Part A**
-- `T·R·S order` — build the gold box as M = T·R·S (on) or M = S·R·T (off).
-- Readout — both matrices of the gold box, with the active one marked.
-- Teal box: `x`, `y`, `z` (translation), `angle x`, `angle y` (radians), `scale x`, `scale y`, `scale z`.
+- `T·R·S order` — build the doormat as M = T·R·S (on) or M = S·R·T (off).
+- Readout — both matrices of the doormat, with the active one marked.
+- Right column: `x`, `y`, `z` (translation), `angle x`, `angle y` (radians), `scale x`, `scale y`, `scale z`.
 
 **Part B**
 - Readout — the scene-graph tree, indented by depth.
-- `pause arm` — freeze the arm animation; the readout below shows the joint angles (base Y, arm Z, hand Z, radians) and the `hand` node's local and world matrices.
+- `pause door` — freeze the door and knocker animation; the readout below shows the joint angles (leaf θ, knocker φ, radians) and the `left knocker` node's local and world matrices.
 
 **Part D**
 - `Bézier curve` — show the 3-segment C¹ Bézier (orange).
@@ -68,25 +68,29 @@ and the number of draw calls and vertices submitted per frame.
 - `Catmull–Rom` — show the Catmull–Rom curve and its points (green).
 - `de Casteljau` — show the de Casteljau construction for one segment.
 - `segment` (0 … 2), `t` (0 … 1) — which segment and parameter the construction uses.
-- `animate along curve` — move the rider box along the Bézier (off: it stays where it is).
-- `speed` — how fast the rider moves (fraction of the curve per second).
+- `animate along curve` — move the bird along the Bézier (off: it stays where it is).
+- `speed` — how fast the bird moves (fraction of the curve per second).
 
 **View**
 - `reset` — put everything back to its starting state: main camera, view, all
-  objects and sliders, the animation, debug toggles, the curves and the rider.
+  objects and sliders, the door animation, debug toggles, the curves and the bird.
 - Note — how sRGB output is handled on this browser.
 
 ## What is where
 
-- **Part A** — Three boxes in front of the painting (gold, red, teal). The gold
-  box spins and switches between T·R·S and S·R·T; the teal box is driven by the sliders.
-- **Part B** — A three-level arm (`arm base` → `arm` → `hand`) that swings in
-  front of the painting; every object is a node under one `root`.
+- **Part A** — Three boxes standing on a stone `floor` that continues the painted
+  one: two marble columns either side of the door and a doormat. The doormat spins and
+  switches between T·R·S and S·R·T; the right column is driven by the sliders.
+- **Part B** — A door in front of the painted one: `door frame` (drawn as the lintel)
+  → `left leaf` / `right leaf`, which open towards the viewer on their hinges →
+  `left knocker` / `right knocker`, which swing on each leaf. Every object is a node
+  under one `root`.
 - **Part C** — Orbit/zoom with the mouse, perspective/orthographic switch, and the
   `inspection` view with the main camera's frustum drawn in yellow.
-- **Part D** — A piecewise Bézier along the top of the melon and a Catmull–Rom
-  curve along the lower edge of the slice, draggable control points, the de Casteljau
-  construction, and a box (`curve rider`) that follows the Bézier, turned along its tangent.
+- **Part D** — A piecewise Bézier along the pointed arch above the door and a
+  Catmull–Rom curve along the lower fold of the gathered curtain, draggable control
+  points, the de Casteljau construction, and a small box (`bird`) that follows the
+  Bézier, turned along its tangent.
 
 ## Project structure
 

@@ -24,16 +24,19 @@ const CURVE_POINT_SIZE = 0.04; // the de Casteljau point on the curve
 const JOINTS = [3, 6];
 export const C1_HANDLES = JOINTS.map((j) => j + 1);
 
-/** Upper outline of the melon in "kavunlu", left end → right end. P4 and P7 are recomputed by enforceC1(). */
+/**
+ * Pointed arch above the door in "selim-turbesi", left foot → apex → right foot.
+ * The apex falls in the middle of segment 1. P4 and P7 are recomputed by enforceC1().
+ */
 const BEZIER_START = [
-  [0.227, 0.448], [0.223, 0.325], [0.250, 0.224], [0.309, 0.218],
-  [0.368, 0.212], [0.438, 0.112], [0.594, 0.118],
-  [0.750, 0.124], [0.875, 0.258], [0.887, 0.448],
+  [0.250, 0.360], [0.250, 0.290], [0.280, 0.200], [0.320, 0.100],
+  [0.360, 0.000], [0.710, 0.000], [0.750, 0.100],
+  [0.790, 0.200], [0.820, 0.290], [0.820, 0.360],
 ];
 
-/** Lower edge of the melon slice; the curve runs through the inner four points. */
+/** Lower fold of the gathered curtain above the door; the curve runs through the inner four points. */
 const CATMULL_START = [
-  [0.188, 0.638], [0.234, 0.750], [0.352, 0.795], [0.508, 0.808], [0.664, 0.778], [0.820, 0.683],
+  [0.270, 0.380], [0.380, 0.410], [0.500, 0.420], [0.620, 0.410], [0.740, 0.400], [0.850, 0.370],
 ];
 
 /* LINEAR colours */

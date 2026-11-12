@@ -26,17 +26,17 @@ export const C1_HANDLES = JOINTS.map((j) => j + 1);
 
 /**
  * Pointed arch above the door in "selim-turbesi", left foot → apex → right foot.
- * The apex falls in the middle of segment 1. P4 and P7 are recomputed by enforceC1().
+ * P4 and P7 are recomputed by enforceC1().
  */
 const BEZIER_START = [
-  [0.250, 0.360], [0.250, 0.290], [0.280, 0.200], [0.320, 0.100],
-  [0.360, 0.000], [0.710, 0.000], [0.750, 0.100],
-  [0.790, 0.200], [0.820, 0.290], [0.820, 0.360],
+  [0.2545, 0.2320], [0.2566, 0.2831], [0.2925, 0.1238], [0.3480, 0.0611],
+  [0.4035, -0.0017], [0.8881, 0.0000], [0.9260, 0.0379],
+  [0.9638, 0.0757], [0.9501, 0.0739], [1.0000, 0.2252],
 ];
 
 /** Lower fold of the gathered curtain above the door; the curve runs through the inner four points. */
 const CATMULL_START = [
-  [0.270, 0.380], [0.380, 0.410], [0.500, 0.420], [0.620, 0.410], [0.740, 0.400], [0.850, 0.370],
+  [0.2700, 0.3800], [0.3243, 0.4115], [0.5218, 0.4049], [0.6302, 0.4016], [0.8344, 0.3906], [0.9728, 0.3656],
 ];
 
 /* LINEAR colours */
